@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>South Sudan Resource Monitor</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <link rel="stylesheet" href="/static/css/style.css" />
+  <style>
+    /* ── Leaflet popup customisation ── */
+    .site-popup .leaflet-popup-content-wrapper {
+      background: var(--bg2, #161b22);
+      border: 1px solid var(--border, #30363d);
+      color: var(--text, #e6edf3);
+      border-radius: 8px;
+      box-shadow: 0 8px 32px rgba(0,0,0,0.6), 0 2px 8px rgba(0,0,0,0.4);
+      padding: 0;
+    }
+    .site-popup .leaflet-popup-content {
+      margin: 0;
+      width: 220px !important;
+    }
+    .site-popup .leaflet-popup-tip-container .leaflet-popup-tip {
+      background: var(--bg2, #161b22);
+    }
+    .site-popup .leaflet-popup-close-button {
+      color: var(--muted, #8b949e);
+      font-size: 16px;
+      padding: 6px 8px;
+    }
+    .site-popup .leaflet-popup-close-button:hover {
+      color: var(--text, #e6edf3);
+    }
+    .popup-body {
+      padding: 12px;
+    }
+    .popup-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 8px;
+    }
+    .popup-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text, #e6edf3);
+    }
+    .popup-meta {
+      font-size: 11px;
+      color: var(--muted, #8b949e);
+      margin-bottom: 10px;
+    }
+    .popup-resource-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 5px;
+    }
+    .popup-resource-label {
+      font-size: 11px;
+      color: var(--muted, #8b949e);
+      width: 60px;
+      flex-shrink: 0;
+    }
+    .popup-bar-wrap {
+      flex: 1;
+      height: 5px;
+      background: rgba(255,255,255,0.08);
+      border-radius: 3px;
+      overflow: hidden;
+    }
+    .popup-bar-fill {
+      height: 100%;
+      border-radius: 3px;
+      transition: width 0.4s ease;
+    }
+    .popup-pct {
+      font-size: 10px;
+      color: var(--muted, #8b949e);
+      width: 28px;
+      text-align: right;
+      flex-shrink: 0;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ══════════════════════════════════
+       TOP NAV BAR
+  ══════════════════════════════════ -->
+  <nav id="topbar">
+    <!-- Inline SVG hexagon logo -->
+    <svg id="logo-icon" width="30" height="30" viewBox="0 0 30 30" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <defs>
+        <linearGradient id="hexGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" style="stop-color:#1a2744;stop-opacity:1" />
+          <stop offset="100%" style="stop-color:#0d7377;stop-opacity:1" />
+        </linearGradient>
+      </defs>
+      <polygon points="15,2 27,8.5 27,21.5 15,28 3,21.5 3,8.5" fill="url(#hexGrad)" stroke="#14a0a3" stroke-width="1.5"/>
+      <circle cx="15" cy="15" r="5" fill="none" stroke="#14ffec" stroke-width="1.2" opacity="0.9"/>
+      <circle cx="15" cy="15" r="2" fill="#14ffec" opacity="0.9"/>
+      <line x1="15" y1="8" x2="15" y2="10" stroke="#14ffec" stroke-width="1" opacity="0.6"/>
+      <line x1="15" y1="20" x2="15" y2="22" stroke="#14ffec" stroke-width="1" opacity="0.6"/>
+      <line x1="8" y1="11.5" x2="9.8" y2="12.5" stroke="#14ffec" stroke-width="1" opacity="0.6"/>
+      <line x1="20.2" y1="17.5" x2="22" y2="18.5" stroke="#14ffec" stroke-width="1" opacity="0.6"/>
+      <line x1="8" y1="18.5" x2="9.8" y2="17.5" stroke="#14ffec" stroke-width="1" opacity="0.6"/>
+      <line x1="20.2" y1="12.5" x2="22" y2="11.5" stroke="#14ffec" stroke-width="1" opacity="0.6"/>
+    </svg>
+
+    <div id="topbar-titles">
+      <div id="topbar-title">Resource Monitor</div>
+      <div id="topbar-subtitle">South Sudan &middot; 12 Sites</div>
+    </div>
+
+    <div id="topbar-spacer"></div>
+
+    <div id="clock" aria-live="polite" aria-label="Current time">00:00:00</div>
+    <div id="refresh-badge" aria-live="polite" title="Time until next auto-refresh">
+      <span id="refresh-icon">&#8635;</span>
+      Refresh in <span id="refresh-countdown">30</span>s
+    </div>
+  </nav>
+
+  <!-- ══════════════════════════════════
+       MAIN LAYOUT  (sidebar | map | detail)
+  ══════════════════════════════════ -->
+  <div id="layout">
+
+    <!-- ── SIDEBAR ── -->
+    <aside id="sidebar" aria-label="Dashboard sidebar">
+
+      <!-- 4 Summary stat cards -->
+      <section id="stat-cards" aria-label="Summary statistics">
+        <div class="stat-card" id="card-total-sites">
+          <div class="stat-number" id="stat-total-sites">—</div>
+          <div class="stat-label">Total Sites</div>
+        </div>
+        <div class="stat-card stat-card--critical" id="card-critical">
+          <div class="stat-number" id="stat-critical">—</div>
+          <div class="stat-label">Critical</div>
+          <span class="stat-badge badge-critical" aria-label="Critical sites count" id="badge-critical">0</span>
+        </div>
+        <div class="stat-card stat-card--warning" id="card-warning">
+          <div class="stat-number" id="stat-warning">—</div>
+          <div class="stat-label">Warning</div>
+          <span class="stat-badge badge-warning" aria-label="Warning sites count" id="badge-warning">0</span>
+        </div>
+        <div class="stat-card stat-card--alerts" id="card-alerts">
+          <div class="stat-number" id="stat-alerts">—</div>
+          <div class="stat-label">Active Alerts</div>
+          <span class="stat-badge badge-purple" aria-label="Active alerts count" id="badge-alerts">0</span>
+        </div>
+      </section>
+
+      <!-- Resource national overview -->
+      <section id="resource-overview" aria-label="National resource overview">
+        <div class="section-header">National Resources</div>
+
+        <div class="resource-row" id="res-row-water">
+          <span class="res-icon" aria-hidden="true">💧</span>
+          <span class="res-name">Water</span>
+          <div class="res-bar-wrap" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100" aria-label="Water level">
+            <div class="res-bar-fill" id="res-bar-water" style="width:0%"></div>
+          </div>
+          <span class="res-pct" id="res-pct-water">—</span>
+        </div>
+
+        <div class="resource-row" id="res-row-food">
+          <span class="res-icon" aria-hidden="true">🌾</span>
+          <span class="res-name">Food</span>
+          <div class="res-bar-wrap" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100" aria-label="Food level">
+            <div class="res-bar-fill" id="res-bar-food" style="width:0%"></div>
+          </div>
+          <span class="res-pct" id="res-pct-food">—</span>
+        </div>
+
+        <div class="resource-row" id="res-row-medical">
+          <span class="res-icon" aria-hidden="true">🏥</span>
+          <span class="res-name">Medical</span>
+          <div class="res-bar-wrap" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100" aria-label="Medical supplies level">
+            <div class="res-bar-fill" id="res-bar-medical" style="width:0%"></div>
+          </div>
+          <span class="res-pct" id="res-pct-medical">—</span>
+        </div>
+
+        <div class="resource-row" id="res-row-fuel">
+          <span class="res-icon" aria-hidden="true">⛽</span>
+          <span class="res-name">Fuel</span>
+          <div class="res-bar-wrap" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100" aria-label="Fuel level">
+            <div class="res-bar-fill" id="res-bar-fuel" style="width:0%"></div>
+          </div>
+          <span class="res-pct" id="res-pct-fuel">—</span>
+        </div>
+
+        <div class="resource-row" id="res-row-personnel">
+          <span class="res-icon" aria-hidden="true">👥</span>
+          <span class="res-name">Personnel</span>
+          <div class="res-bar-wrap" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100" aria-label="Personnel level">
+            <div class="res-bar-fill" id="res-bar-personnel" style="width:0%"></div>
+          </div>
+          <span class="res-pct" id="res-pct-personnel">—</span>
+        </div>
+      </section>
+
+      <!-- Alerts panel -->
+      <section id="alerts-panel" aria-label="Active alerts">
+        <div class="section-header alerts-header">
+          <span>Active Alerts</span>
+          <span class="alerts-count-badge" id="alerts-count-badge">0</span>
+        </div>
+        <div id="alerts-list" aria-live="polite" aria-label="Alerts list">
+          <div class="alerts-empty" id="alerts-empty">No active alerts</div>
+        </div>
+      </section>
+
+    </aside>
+
+    <!-- ── MAP ── -->
+    <div id="map-container" aria-label="Geospatial map">
+      <div id="map" aria-label="Sites map"></div>
+    </div>
+
+    <!-- ── DETAIL PANEL ── -->
+    <aside id="detail-panel" class="hidden" aria-label="Site detail panel" aria-hidden="true">
+      <div id="detail-header">
+        <button id="detail-close" aria-label="Close site detail panel" title="Close">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <path d="M12 4L4 12M4 4l8 8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+          </svg>
+        </button>
+        <div id="detail-site-name">Site Name</div>
+      </div>
+
+      <div id="detail-meta">
+        <div id="detail-region-pop">
+          <span class="detail-meta-label">Region</span>
+          <span id="detail-region">—</span>
+          <span class="detail-meta-sep">&bull;</span>
+          <span class="detail-meta-label">Pop.</span>
+          <span id="detail-population">—</span>
+        </div>
+        <div id="detail-status-row">
+          <span class="detail-meta-label">Status</span>
+          <span id="detail-status-badge" class="badge-good">Good</span>
+        </div>
+        <div id="detail-updated-row">
+          <span class="detail-meta-label">Updated</span>
+          <span id="detail-last-updated" class="detail-muted">—</span>
+        </div>
+      </div>
+
+      <div class="detail-section-header">Resources</div>
+      <div id="detail-resources">
+        <!-- Populated by JS -->
+        <div class="detail-res-row" id="detail-res-water">
+          <div class="detail-res-top">
+            <span class="detail-res-icon" aria-hidden="true">💧</span>
+            <span class="detail-res-name">Water</span>
+            <span class="detail-res-qty" id="dqty-water">—</span>
+          </div>
+          <div class="detail-bar-wrap" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100" aria-label="Water">
+            <div class="detail-bar-fill" id="dbar-water" style="width:0%"></div>
+          </div>
+          <div class="detail-res-foot">
+            <span class="detail-res-status" id="dstatus-water">—</span>
+            <span class="detail-res-pct" id="dpct-water">0%</span>
+          </div>
+        </div>
+
+        <div class="detail-res-row" id="detail-res-food">
+          <div class="detail-res-top">
+            <span class="detail-res-icon" aria-hidden="true">🌾</span>
+            <span class="detail-res-name">Food</span>
+            <span class="detail-res-qty" id="dqty-food">—</span>
+          </div>
+          <div class="detail-bar-wrap" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100" aria-label="Food">
+            <div class="detail-bar-fill" id="dbar-food" style="width:0%"></div>
+          </div>
+          <div class="detail-res-foot">
+            <span class="detail-res-status" id="dstatus-food">—</span>
+            <span class="detail-res-pct" id="dpct-food">0%</span>
+          </div>
+        </div>
+
+        <div class="detail-res-row" id="detail-res-medical">
+          <div class="detail-res-top">
+            <span class="detail-res-icon" aria-hidden="true">🏥</span>
+            <span class="detail-res-name">Medical</span>
+            <span class="detail-res-qty" id="dqty-medical">—</span>
+          </div>
+          <div class="detail-bar-wrap" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100" aria-label="Medical supplies">
+            <div class="detail-bar-fill" id="dbar-medical" style="width:0%"></div>
+          </div>
+          <div class="detail-res-foot">
+            <span class="detail-res-status" id="dstatus-medical">—</span>
+            <span class="detail-res-pct" id="dpct-medical">0%</span>
+          </div>
+        </div>
+
+        <div class="detail-res-row" id="detail-res-fuel">
+          <div class="detail-res-top">
+            <span class="detail-res-icon" aria-hidden="true">⛽</span>
+            <span class="detail-res-name">Fuel</span>
+            <span class="detail-res-qty" id="dqty-fuel">—</span>
+          </div>
+          <div class="detail-bar-wrap" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100" aria-label="Fuel">
+            <div class="detail-bar-fill" id="dbar-fuel" style="width:0%"></div>
+          </div>
+          <div class="detail-res-foot">
+            <span class="detail-res-status" id="dstatus-fuel">—</span>
+            <span class="detail-res-pct" id="dpct-fuel">0%</span>
+          </div>
+        </div>
+
+        <div class="detail-res-row" id="detail-res-personnel">
+          <div class="detail-res-top">
+            <span class="detail-res-icon" aria-hidden="true">👥</span>
+            <span class="detail-res-name">Personnel</span>
+            <span class="detail-res-qty" id="dqty-personnel">—</span>
+          </div>
+          <div class="detail-bar-wrap" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100" aria-label="Personnel">
+            <div class="detail-bar-fill" id="dbar-personnel" style="width:0%"></div>
+          </div>
+          <div class="detail-res-foot">
+            <span class="detail-res-status" id="dstatus-personnel">—</span>
+            <span class="detail-res-pct" id="dpct-personnel">0%</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="detail-section-header">History</div>
+      <div id="detail-history">
+        <div id="detail-history-placeholder" class="detail-history-placeholder">
+          <svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <rect x="2" y="22" width="4" height="8" rx="1" fill="#30363d"/>
+            <rect x="8" y="16" width="4" height="14" rx="1" fill="#30363d"/>
+            <rect x="14" y="10" width="4" height="20" rx="1" fill="#30363d"/>
+            <rect x="20" y="14" width="4" height="16" rx="1" fill="#30363d"/>
+            <rect x="26" y="6" width="4" height="24" rx="1" fill="#30363d"/>
+          </svg>
+          <span>Select a site to view resource history</span>
+        </div>
+      </div>
+    </aside>
+
+  </div><!-- /#layout -->
+
+  <!-- ══════════════════════════════════
+       FILTER BAR
+  ══════════════════════════════════ -->
+  <div id="filter-bar" role="toolbar" aria-label="Map filters">
+    <div id="filter-status-group" role="group" aria-label="Filter by status">
+      <button class="filter-btn filter-btn--active" data-filter-status="all" aria-pressed="true">All</button>
+      <button class="filter-btn filter-btn--critical" data-filter-status="critical" aria-pressed="false">
+        Critical <span class="filter-count" id="fcount-critical">0</span>
+      </button>
+      <button class="filter-btn filter-btn--warning" data-filter-status="warning" aria-pressed="false">
+        Warning <span class="filter-count" id="fcount-warning">0</span>
+      </button>
+      <button class="filter-btn filter-btn--good" data-filter-status="good" aria-pressed="false">
+        Good <span class="filter-count" id="fcount-good">0</span>
+      </button>
+    </div>
+
+    <div id="filter-divider" aria-hidden="true"></div>
+
+    <div id="filter-resource-group" role="group" aria-label="Filter by resource type">
+      <button class="filter-btn filter-res-btn" data-filter-resource="water" aria-pressed="false" title="Filter by water status">
+        💧 Water
+      </button>
+      <button class="filter-btn filter-res-btn" data-filter-resource="food" aria-pressed="false" title="Filter by food status">
+        🌾 Food
+      </button>
+      <button class="filter-btn filter-res-btn" data-filter-resource="medical" aria-pressed="false" title="Filter by medical status">
+        🏥 Medical
+      </button>
+      <button class="filter-btn filter-res-btn" data-filter-resource="fuel" aria-pressed="false" title="Filter by fuel status">
+        ⛽ Fuel
+      </button>
+      <button class="filter-btn filter-res-btn" data-filter-resource="personnel" aria-pressed="false" title="Filter by personnel status">
+        👥 Personnel
+      </button>
+    </div>
+
+    <div id="filter-right">
+      <span id="last-updated-label" class="last-updated-text">Last updated: <span id="last-updated-time">—</span></span>
+      <button id="manual-refresh-btn" class="refresh-btn" aria-label="Manually refresh data" title="Refresh now">
+        <svg width="13" height="13" viewBox="0 0 13 13" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <path d="M11.5 2A6 6 0 1 0 12 6.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+          <polyline points="9,0 12,2.5 9.5,5.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        Refresh
+      </button>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="/static/js/map.js"></script>
+</body>
+</html>
